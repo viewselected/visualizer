@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizer 2026</title>
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0a0e12">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Visualizer">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #0a0e12;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100vh;
+        }
+
+        .controls {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(16px);
+            padding: 12px 20px;
+            border-radius: 50px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            opacity: 1;
+            transition: opacity 0.4s;
+        }
+
+        .controls.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        button {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255,255,255,0.85);
+            padding: 9px 18px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.3s;
+            white-space: nowrap;
+        }
+
+        button:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(1.04);
+        }
+
+        button:focus {
+            outline: 2px solid rgba(255, 255, 255, 0.4);
+            outline-offset: 2px;
+        }
+
+        button.active {
+            background: rgba(255, 255, 255, 0.28);
+            border-color: rgba(255, 255, 255, 0.45);
+        }
+
+        /* Разделитель */
+        .divider {
+            width: 1px;
+            height: 24px;
+            background: rgba(255,255,255,0.15);
+            flex-shrink: 0;
+        }
+
+        /* День/ночь переключатель */
+        .dn-toggle {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            cursor: pointer;
+        }
+
+        .dn-label {
+            font-size: 11px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: rgba(255,255,255,0.4);
+            transition: color 0.4s;
+            min-width: 26px;
+        }
+
+        .dn-label.lit { color: rgba(255,255,255,0.9); }
+
+        .dn-track {
+            width: 42px;
+            height: 22px;
+            border-radius: 11px;
+            background: rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.2);
+            position: relative;
+            transition: background 0.45s, border-color 0.45s;
+        }
+
+        .dn-track.day {
+            background: rgba(240, 200, 90, 0.55);
+            border-color: rgba(240, 185, 60, 0.7);
+        }
+
+        .dn-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.9);
+            position: absolute;
+            top: 2px;
+            left: 3px;
+            transition: transform 0.38s cubic-bezier(0.4,0,0.2,1), background 0.4s;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+        }
+
+        .dn-track.day .dn-thumb {
+            transform: translateX(20px);
+            background: #f5c842;
+        }
+
+        .info {
+            position: fixed;
+            bottom: 36px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 11px;
+            text-align: center;
+            transition: opacity 0.5s ease, color 0.5s;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        .credit {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.25);
+            font-size: 10px;
+            letter-spacing: 0.08em;
+            text-align: center;
+            transition: opacity 0.5s ease 1s, color 0.5s; /* задержка 1 сек */
+            pointer-events: none;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="controls" id="controls">
+        <button id="calmBtn" class="active">Спокойный</button>
+        <button id="dynamicBtn">Динамичный</button>
+        <button id="audioBtn">Аудио режим</button>
+        <button id="paletteBtn">Палитра</button>
+        <button id="fullscreenBtn">Полный экран</button>
+        <div class="divider"></div>
+        <div class="dn-toggle" id="dnToggle">
+            <span class="dn-label lit" id="labelNight">Ночь</span>
+            <div class="dn-track" id="dnTrack"><div class="dn-thumb"></div></div>
+            <span class="dn-label" id="labelDay">День</span>
+        </div>
+    </div>
+
+    <div class="info" id="infoText">
+        Мышь — показать меню • Стрелки — навигация
+    </div>
+    <div class="credit" id="creditText">
+        created by viewselected.studio
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const controls = document.getElementById('controls');
+        const calmBtn = document.getElementById('calmBtn');
+        const dynamicBtn = document.getElementById('dynamicBtn');
+        const audioBtn = document.getElementById('audioBtn');
+        const paletteBtn = document.getElementById('paletteBtn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const dnToggle = document.getElementById('dnToggle');
+        const dnTrack = document.getElementById('dnTrack');
+        const labelNight = document.getElementById('labelNight');
+        const labelDay = document.getElementById('labelDay');
+
+        let dayMode = false;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        let mode = 'calm';
+
+        const config = {
+            calm: {
+                blobCount: 6,
+                speed: 2.0, // увеличил в 5 раз (было 0.4)
+                minRadius: 60,  // уменьшил
+                maxRadius: 110, // уменьшил на ~30%
+                colorShiftSpeed: 0.00003,
+                threshold: 0.8
+            },
+            dynamic: {
+                blobCount: 10,
+                speed: 3.0, // увеличил в 5 раз (было 0.6)
+                minRadius: 45,  // уменьшил
+                maxRadius: 90,  // уменьшил на ~30%
+                colorShiftSpeed: 0.00008,
+                threshold: 0.85
+            },
+            audio: {
+                blobCount: 6,        // как в спокойном
+                speed: 2.0,          // как в спокойном
+                minRadius: 60,       // как в спокойном
+                maxRadius: 110,      // как в спокойном
+                colorShiftSpeed: 0.00003, // как в спокойном
+                threshold: 0.8
+            }
+        };
+
+        // Audio
+        let audioContext = null;
+        let analyser = null;
+        let dataArray = null;
+        let audioEnabled = false;
+        
+        // Сглаженные аудио-данные для плавности
+        let smoothedAudio = { volume: 0, bass: 0, mid: 0, treble: 0 };
+        
+        // BPM и ритм детекция
+        let beatHistory = [];
+        let lastBeatTime = 0;
+        let estimatedBPM = 120; // начальное значение
+        let beatStrength = 0;
+
+        // Премиум дизайнерские палитры
+        const colorPalettes = [
+            {
+                name: "Earthy Sunset",
+                colors: [
+                    { r: 15, g: 35, b: 45 },    // deep teal
+                    { r: 35, g: 60, b: 70 },    // ocean blue
+                    { r: 85, g: 95, b: 85 },    // sage
+                    { r: 165, g: 145, b: 115 }, // warm beige
+                    { r: 195, g: 125, b: 95 },  // terracotta
+                    { r: 145, g: 85, b: 75 }    // clay
+                ]
+            },
+            {
+                name: "Lavender Dream",
+                colors: [
+                    { r: 25, g: 20, b: 35 },    // deep purple
+                    { r: 55, g: 40, b: 75 },    // royal purple
+                    { r: 95, g: 75, b: 115 },   // mauve
+                    { r: 145, g: 115, b: 155 }, // lavender
+                    { r: 195, g: 155, b: 175 }, // dusty rose
+                    { r: 215, g: 185, b: 195 }  // pale pink
+                ]
+            },
+            {
+                name: "Ocean Depths",
+                colors: [
+                    { r: 10, g: 25, b: 40 },    // midnight blue
+                    { r: 20, g: 50, b: 75 },    // deep ocean
+                    { r: 35, g: 85, b: 105 },   // teal
+                    { r: 55, g: 120, b: 130 },  // cyan
+                    { r: 85, g: 155, b: 145 },  // seafoam
+                    { r: 125, g: 175, b: 165 }  // mint
+                ]
+            },
+            {
+                name: "Desert Dusk",
+                colors: [
+                    { r: 30, g: 25, b: 35 },    // charcoal
+                    { r: 75, g: 60, b: 55 },    // warm grey
+                    { r: 135, g: 110, b: 95 },  // sand
+                    { r: 185, g: 145, b: 115 }, // wheat
+                    { r: 205, g: 160, b: 125 }, // peach
+                    { r: 195, g: 135, b: 115 }  // apricot
+                ]
+            },
+            {
+                name: "Nordic Forest",
+                colors: [
+                    { r: 20, g: 30, b: 25 },    // forest night
+                    { r: 35, g: 55, b: 50 },    // pine
+                    { r: 55, g: 85, b: 75 },    // moss
+                    { r: 95, g: 125, b: 105 },  // sage green
+                    { r: 145, g: 165, b: 145 }, // light sage
+                    { r: 185, g: 195, b: 175 }  // pale green
+                ]
+            }
+        ];
+
+        let currentPaletteIndex = 0;
+        let colorShift = 0;
+
+        // Инициализация аудио
+        async function initAudio() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioContext.createAnalyser();
+                const source = audioContext.createMediaStreamSource(stream);
+                
+                analyser.fftSize = 256;
+                const bufferLength = analyser.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+                
+                source.connect(analyser);
+                audioEnabled = true;
+                
+                return true;
+            } catch (err) {
+                console.error('Ошибка доступа к микрофону:', err);
+                alert('Не удалось получить доступ к микрофону. Проверьте разрешения браузера.');
+                return false;
+            }
+        }
+
+        // Получение аудио данных с плавным сглаживанием и BPM детекцией
+        function getAudioData() {
+            if (!audioEnabled || !analyser) {
+                // Плавно затухаем к нулю
+                smoothedAudio.volume *= 0.9;
+                smoothedAudio.bass *= 0.9;
+                smoothedAudio.mid *= 0.9;
+                smoothedAudio.treble *= 0.9;
+                beatStrength *= 0.95;
+                return smoothedAudio;
+            }
+
+            analyser.getByteFrequencyData(dataArray);
+
+            // Вычисляем текущие значения только из слышимых частот (подрезаем шумы)
+            const currentBass = dataArray.slice(0, 8).reduce((a, b) => a + b, 0) / 8 / 255;
+            const currentMid = dataArray.slice(8, 28).reduce((a, b) => a + b, 0) / 20 / 255; // уменьшил диапазон
+            const currentTreble = dataArray.slice(28, 48).reduce((a, b) => a + b, 0) / 20 / 255; // подрезал высокие
+            const currentVolume = dataArray.slice(0, 48).reduce((a, b) => a + b, 0) / 48 / 255; // только слышимый диапазон
+
+            // Детекция бита (kick drum в басах)
+            const now = Date.now();
+            const beatThreshold = 0.3; // порог для детекции бита
+            
+            if (currentBass > beatThreshold && currentBass > smoothedAudio.bass * 1.3) {
+                // Обнаружен бит!
+                if (now - lastBeatTime > 200) { // минимум 200мс между битами (макс 300 BPM)
+                    const interval = now - lastBeatTime;
+                    lastBeatTime = now;
+                    
+                    // Добавляем в историю
+                    beatHistory.push(interval);
+                    if (beatHistory.length > 8) {
+                        beatHistory.shift(); // держим только последние 8 битов
+                    }
+                    
+                    // Вычисляем средний BPM
+                    if (beatHistory.length >= 4) {
+                        const avgInterval = beatHistory.reduce((a, b) => a + b, 0) / beatHistory.length;
+                        estimatedBPM = 60000 / avgInterval; // конвертируем в BPM
+                        
+                        // Ограничиваем разумными значениями (60-200 BPM)
+                        estimatedBPM = Math.max(60, Math.min(200, estimatedBPM));
+                    }
+                    
+                    beatStrength = 1.0; // импульс на бите
+                }
+            }
+            
+            // Плавное затухание beatStrength
+            beatStrength *= 0.92;
+
+            // Очень плавная интерполяция для предотвращения дерганий
+            const smoothFactor = 0.1; // уменьшил с 0.15 для большей плавности
+            
+            // Ограничиваем максимальное изменение за кадр (anti-spike)
+            const maxDelta = 0.12; // максимальное изменение за один кадр
+            
+            let volumeDelta = (currentVolume - smoothedAudio.volume) * smoothFactor;
+            let bassDelta = (currentBass - smoothedAudio.bass) * smoothFactor;
+            let midDelta = (currentMid - smoothedAudio.mid) * smoothFactor;
+            let trebleDelta = (currentTreble - smoothedAudio.treble) * smoothFactor;
+            
+            // Ограничиваем резкие скачки
+            volumeDelta = Math.max(-maxDelta, Math.min(maxDelta, volumeDelta));
+            bassDelta = Math.max(-maxDelta, Math.min(maxDelta, bassDelta));
+            midDelta = Math.max(-maxDelta, Math.min(maxDelta, midDelta));
+            trebleDelta = Math.max(-maxDelta, Math.min(maxDelta, trebleDelta));
+            
+            smoothedAudio.volume += volumeDelta;
+            smoothedAudio.bass += bassDelta;
+            smoothedAudio.mid += midDelta;
+            smoothedAudio.treble += trebleDelta;
+            
+            // Добавляем BPM и силу бита
+            smoothedAudio.bpm = estimatedBPM;
+            smoothedAudio.beatStrength = beatStrength;
+
+            return smoothedAudio;
+        }
+
+        // Метабол (blob)
+        class Blob {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                const cfg = config[mode];
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.radius = cfg.minRadius + Math.random() * (cfg.maxRadius - cfg.minRadius);
+                this.vx = (Math.random() - 0.5) * cfg.speed;
+                this.vy = (Math.random() - 0.5) * cfg.speed;
+                this.colorOffset = Math.random() * 100;
+                this.pulseSpeed = 0.001 + Math.random() * 0.002;
+                this.pulseOffset = Math.random() * Math.PI * 2;
+                // Характер блоба — как он реагирует на звук
+                // sizeReactor: больше → реагирует размером
+                // impulseReactor: больше → реагирует импульсом движения
+                this.sizeReactor = Math.random();         // 0..1
+                this.impulseReactor = 1 - this.sizeReactor * 0.7; // немного перекрываются
+                this.impulseAngle = Math.random() * Math.PI * 2; // своё направление импульса
+                this.lastBassLevel = 0; // для детекции резких звуков
+            }
+
+            update(time, audioData) {
+                const cfg = config[mode];
+                
+                const noiseX = Math.sin(time * 0.001 + this.colorOffset) * Math.cos(time * 0.0007 + this.pulseOffset);
+                const noiseY = Math.cos(time * 0.001 + this.pulseOffset) * Math.sin(time * 0.0007 + this.colorOffset);
+                
+                this.vx += noiseX * 0.15;
+                this.vy += noiseY * 0.15;
+                this.vx *= 0.96;
+                this.vy *= 0.96;
+
+                // Органичная реакция на звук
+                if (mode === 'audio' && audioData && audioData.volume > 0.01) {
+                    const bass = audioData.bass;
+                    const vol = audioData.volume;
+
+                    // Детектируем резкий звук — когда бас резко вырос
+                    const bassJump = bass - this.lastBassLevel;
+
+                    if (bassJump > 0.04) {
+                        // Резкий звук! Каждый блоб реагирует по-своему
+                        if (this.impulseReactor > 0.5) {
+                            // Импульс в случайном направлении — как толчок
+                            const impulseStrength = bassJump * this.impulseReactor * 8;
+                            this.vx += Math.cos(this.impulseAngle) * impulseStrength;
+                            this.vy += Math.sin(this.impulseAngle) * impulseStrength;
+                            // Угол немного меняется каждый раз — движение органичное
+                            this.impulseAngle += (Math.random() - 0.5) * 1.2;
+                        }
+                    }
+                    
+                    this.lastBassLevel = bass * 0.8 + this.lastBassLevel * 0.2; // плавное слежение
+                } else {
+                    this.lastBassLevel *= 0.95;
+                }
+                
+                // Ограничение скорости
+                let maxSpeed = cfg.speed;
+                if (mode === 'audio' && audioData) {
+                    maxSpeed = cfg.speed + audioData.volume * 0.8 + audioData.mid * 0.6;
+                }
+                
+                const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                if (speed > maxSpeed) {
+                    this.vx = (this.vx / speed) * maxSpeed;
+                    this.vy = (this.vy / speed) * maxSpeed;
+                }
+
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Пульсация размера
+                let basePulse = Math.sin(time * this.pulseSpeed + this.pulseOffset);
+                let pulse = basePulse * 0.1 + 1;
+                
+                if (mode === 'audio' && audioData && audioData.volume > 0.01) {
+                    // Размер — только у тех кто sizeReactor высокий
+                    const sizeBoost = audioData.volume * 1.0 * this.sizeReactor
+                                    + audioData.bass * 0.75 * this.sizeReactor;
+                    pulse = pulse * (1 + sizeBoost);
+                }
+                
+                // Очень жесткие ограничения: минимум 0.85 (85%), максимум 1.25 (125%)
+                pulse = Math.max(0.85, Math.min(1.25, pulse));
+                
+                // Гарантируем минимальный размер
+                this.currentRadius = Math.max(40, this.radius * pulse);
+
+                // Мягкий отскок от краёв с плавностью
+                const margin = this.currentRadius;
+                if (this.x < margin) {
+                    this.x = margin;
+                    this.vx = Math.abs(this.vx) * 0.6; // еще мягче отскок
+                }
+                if (this.x > canvas.width - margin) {
+                    this.x = canvas.width - margin;
+                    this.vx = -Math.abs(this.vx) * 0.6;
+                }
+                if (this.y < margin) {
+                    this.y = margin;
+                    this.vy = Math.abs(this.vy) * 0.6;
+                }
+                if (this.y > canvas.height - margin) {
+                    this.y = canvas.height - margin;
+                    this.vy = -Math.abs(this.vy) * 0.6;
+                }
+            }
+
+            draw() {
+                // Пока не рисуем отдельно — метаболы рисуются через threshold
+            }
+        }
+
+        let blobs = [];
+        let startTime = Date.now();
+
+        function initBlobs() {
+            const cfg = config[mode];
+            blobs = [];
+            for (let i = 0; i < cfg.blobCount; i++) {
+                blobs.push(new Blob());
+            }
+        }
+
+        initBlobs();
+
+        // Получение интерполированного цвета из палитры с зацикливанием
+        function getColorFromPalette(t) {
+            const palette = colorPalettes[currentPaletteIndex].colors;
+            
+            // Нормализуем t в диапазон [0, 1] с плавным зацикливанием
+            t = ((t % 1) + 1) % 1;
+            
+            // Позиция в палитре с зацикливанием для плавного перехода
+            const position = t * palette.length;
+            const index = Math.floor(position) % palette.length;
+            const nextIndex = (index + 1) % palette.length;
+            const fraction = position - Math.floor(position);
+            
+            const color1 = palette[index];
+            const color2 = palette[nextIndex];
+            
+            return {
+                r: color1.r + (color2.r - color1.r) * fraction,
+                g: color1.g + (color2.g - color1.g) * fraction,
+                b: color1.b + (color2.b - color1.b) * fraction
+            };
+        }
+
+        // Эффект метаболов через плавные градиенты
+        function drawMetaballs(time) {
+            const cfg = config[mode];
+
+            // Рисуем каждый блоб с улучшенным градиентом
+            blobs.forEach(blob => {
+                // Цвет блоба
+                const colorT = ((blob.colorOffset + colorShift) % 100) / 100;
+                const blobColor = getColorFromPalette(colorT);
+
+                // Создаём радиальный градиент с большим радиусом для лучшего слияния
+                const gradient = ctx.createRadialGradient(
+                    blob.x, blob.y, 0,
+                    blob.x, blob.y, blob.currentRadius * 2 // увеличил радиус для плавного перетекания
+                );
+
+                // Максимально плавный градиент с множеством ступеней
+                gradient.addColorStop(0, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.95)`);
+                gradient.addColorStop(0.15, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.9)`);
+                gradient.addColorStop(0.25, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.82)`);
+                gradient.addColorStop(0.35, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.72)`);
+                gradient.addColorStop(0.45, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.62)`);
+                gradient.addColorStop(0.55, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.5)`);
+                gradient.addColorStop(0.65, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.38)`);
+                gradient.addColorStop(0.75, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.26)`);
+                gradient.addColorStop(0.85, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.15)`);
+                gradient.addColorStop(0.92, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0.07)`);
+                gradient.addColorStop(1, `rgba(${blobColor.r}, ${blobColor.g}, ${blobColor.b}, 0)`);
+
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(blob.x, blob.y, blob.currentRadius * 2, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function animate() {
+            const time = Date.now() - startTime;
+            const cfg = config[mode];
+
+            // Получаем аудио данные если в аудио режиме
+            const audioData = mode === 'audio' ? getAudioData() : null;
+
+            // Обновляем сдвиг цвета для плавной смены
+            let colorSpeed = cfg.colorShiftSpeed;
+            if (mode === 'audio' && audioData) {
+                // В аудио режиме цвета меняются только при наличии звука
+                if (audioData.volume > 0.01 || audioData.treble > 0.01) {
+                    // Высокие частоты мягко ускоряют смену цвета
+                    colorSpeed *= (1 + audioData.treble * 4 + audioData.volume * 2);
+                } else {
+                    // Без звука — почти статичные цвета
+                    colorSpeed *= 0.1;
+                }
+            }
+            colorShift += colorSpeed * 100;
+            if (colorShift > 100) colorShift = 0;
+
+            // Фон
+            const bgCycle = Math.sin(time * 0.00002) * 3;
+            if (dayMode) {
+                // Тёплый пергамент — warm bone, тренд 2026
+                ctx.fillStyle = `rgb(${228 + bgCycle * 0.5}, ${220 + bgCycle * 0.4}, ${206 + bgCycle * 0.3})`;
+            } else {
+                ctx.fillStyle = `rgb(${10 + bgCycle}, ${14 + bgCycle}, ${18 + bgCycle})`;
+            }
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Обновление блобов
+            blobs.forEach(blob => blob.update(time, audioData));
+
+            // Blend mode: screen для ночи, multiply для дня
+            ctx.globalCompositeOperation = dayMode ? 'multiply' : 'screen';
+            
+            let blurAmount = 35;
+            if (mode === 'audio' && audioData) {
+                blurAmount = 35 + audioData.volume * 60;
+            }
+            ctx.filter = `blur(${blurAmount}px)`;
+            drawMetaballs(time);
+
+            ctx.filter = `blur(45px) brightness(${dayMode ? 0.88 : (mode === 'audio' && audioData ? 0.95 + audioData.volume * 0.6 : 0.95)})`;
+            ctx.globalAlpha = dayMode ? 0.9 : 0.85;
+            ctx.drawImage(canvas, 0, 0);
+            
+            ctx.filter = 'none';
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+
+        // Переключение режимов
+        async function setMode(newMode) {
+            // Если включаем аудио режим, запрашиваем микрофон
+            if (newMode === 'audio' && !audioEnabled) {
+                const success = await initAudio();
+                if (!success) {
+                    return; // Если не удалось получить доступ к микрофону, не переключаем режим
+                }
+            }
+            
+            mode = newMode;
+            initBlobs();
+            
+            // Обновляем кнопки
+            calmBtn.classList.remove('active');
+            dynamicBtn.classList.remove('active');
+            audioBtn.classList.remove('active');
+            
+            if (mode === 'calm') {
+                calmBtn.classList.add('active');
+            } else if (mode === 'dynamic') {
+                dynamicBtn.classList.add('active');
+            } else if (mode === 'audio') {
+                audioBtn.classList.add('active');
+            }
+        }
+
+        calmBtn.addEventListener('click', () => setMode('calm'));
+        dynamicBtn.addEventListener('click', () => setMode('dynamic'));
+        audioBtn.addEventListener('click', () => setMode('audio'));
+
+        // День/Ночь переключатель
+        dnToggle.addEventListener('click', () => {
+            dayMode = !dayMode;
+            dnTrack.classList.toggle('day', dayMode);
+            labelNight.classList.toggle('lit', !dayMode);
+            labelDay.classList.toggle('lit', dayMode);
+            const info = document.getElementById('infoText');
+            const credit = document.getElementById('creditText');
+            if (info) info.style.color = dayMode ? 'rgba(60, 50, 38, 0.45)' : 'rgba(255, 255, 255, 0.4)';
+            if (credit) credit.style.color = dayMode ? 'rgba(60, 50, 38, 0.3)' : 'rgba(255, 255, 255, 0.25)';
+        });
+
+        // Смена палитры
+        paletteBtn.addEventListener('click', () => {
+            currentPaletteIndex = (currentPaletteIndex + 1) % colorPalettes.length;
+        });
+
+        canvas.addEventListener('click', () => {
+            currentPaletteIndex = (currentPaletteIndex + 1) % colorPalettes.length;
+        });
+
+        // Полноэкранный режим
+        fullscreenBtn.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                document.exitFullscreen();
+            }
+        });
+
+        // Скрытие/показ панели и навигация
+        let controlsVisible = true;
+        let currentButtonIndex = 0;
+        const buttons = [calmBtn, dynamicBtn, audioBtn, paletteBtn, fullscreenBtn];
+        let autoHideTimeout = null;
+
+        function showUI() {
+            controlsVisible = true;
+            controls.classList.remove('hidden');
+            const info = document.getElementById('infoText');
+            const credit = document.getElementById('creditText');
+            if (info) info.style.opacity = '1';
+            if (credit) credit.style.opacity = '1';
+            if (autoHideTimeout) clearTimeout(autoHideTimeout);
+            autoHideTimeout = setTimeout(() => {
+                controlsVisible = false;
+                controls.classList.add('hidden');
+                if (info) info.style.opacity = '0';
+                // credit исчезает на секунду позже (через transition delay в CSS)
+                if (credit) credit.style.opacity = '0';
+            }, 5000);
+        }
+
+        function hideUI() {
+            controlsVisible = false;
+            controls.classList.add('hidden');
+            const info = document.getElementById('infoText');
+            const credit = document.getElementById('creditText');
+            if (info) info.style.opacity = '0';
+            if (credit) credit.style.opacity = '0';
+            if (autoHideTimeout) clearTimeout(autoHideTimeout);
+        }
+
+        document.addEventListener('mousemove', () => {
+            if (!controlsVisible) showUI();
+            if (autoHideTimeout) clearTimeout(autoHideTimeout);
+            autoHideTimeout = setTimeout(() => {
+                controlsVisible = false;
+                controls.classList.add('hidden');
+                const info = document.getElementById('infoText');
+                const credit = document.getElementById('creditText');
+                if (info) info.style.opacity = '0';
+                if (credit) credit.style.opacity = '0';
+            }, 5000);
+        });
+
+        showUI();
+        
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                currentPaletteIndex = (currentPaletteIndex + 1) % colorPalettes.length;
+                e.preventDefault();
+            } else if (e.code === 'ArrowLeft') {
+                if (controlsVisible) {
+                    currentButtonIndex = (currentButtonIndex - 1 + buttons.length) % buttons.length;
+                    buttons[currentButtonIndex].focus();
+                    showUI(); // сбрасываем таймер
+                }
+                e.preventDefault();
+            } else if (e.code === 'ArrowRight') {
+                if (controlsVisible) {
+                    currentButtonIndex = (currentButtonIndex + 1) % buttons.length;
+                    buttons[currentButtonIndex].focus();
+                    showUI(); // сбрасываем таймер
+                }
+                e.preventDefault();
+            } else if (e.code === 'ArrowDown') {
+                showUI();
+                e.preventDefault();
+            } else if (e.code === 'ArrowUp') {
+                hideUI();
+                e.preventDefault();
+            } else if (e.code === 'Enter') {
+                if (controlsVisible) buttons[currentButtonIndex].click();
+                e.preventDefault();
+            }
+        });
+
+        // Автоскрытие в полноэкранном режиме
+        let hideTimeout;
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement) {
+                hideTimeout = setTimeout(() => {
+                    controlsVisible = false;
+                    controls.classList.add('hidden');
+                }, 5000);
+            } else {
+                clearTimeout(hideTimeout);
+                controlsVisible = true;
+                controls.classList.remove('hidden');
+            }
+        });
+        // Регистрация Service Worker для PWA
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js');
+        }
+    </script>
+</body>
+</html>
